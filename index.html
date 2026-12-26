@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skybound Sprint — Cloud9 x JetBrains Event Mini Game</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:linear-gradient(180deg,#07142e,#123a6d 55%,#f7b267);color:#fff;min-height:100vh;display:grid;place-items:center}
+main{width:min(960px,96vw);padding:18px}h1{margin:0;font-size:clamp(28px,5vw,52px)}p{opacity:.9}
+.hud{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.pill{background:#ffffff22;border:1px solid #ffffff44;padding:8px 14px;border-radius:999px;font-weight:700}
+canvas{width:100%;aspect-ratio:16/9;background:linear-gradient(#8fd3ff,#dff6ff 60%,#fff3d6);border-radius:20px;box-shadow:0 24px 60px #0008;touch-action:none}
+button{background:#ffcf3f;border:0;padding:12px 20px;border-radius:999px;font-weight:800;cursor:pointer;font-size:16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}.small{font-size:14px;opacity:.85}
+</style></head><body><main>
+<h1>☁️ Skybound Sprint</h1><p>60-second booth game: steer the glider, catch golden stars, dodge storm clouds. Combo multiplies your score!</p>
+<div class="hud"><span class="pill">⏱ <span id=t>60</span>s</span><span class="pill">⭐ Score <span id=s>0</span></span><span class="pill">🔥 Combo x<span id=c>1</span></span><span class="pill">🏆 Best <span id=b>0</span></span></div>
+<canvas id=game width=960 height=540 aria-label="Skybound Sprint game canvas"></canvas>
+<div class=row><button id=start>▶ Start / Restart</button><button id=pause>⏸ Pause</button><span class=small>Move: ← → ↑ ↓ / WASD / drag / touch. P = pause.</span></div>
+</main><script>
+const cv=document.getElementById('game'),x=cv.getContext('2d');
+let run=false,paused=false,time=60,score=0,combo=1,streak=0,last=0,spawn=0;
+let best=+localStorage.getItem('skybound-best')||0;document.getElementById('b').textContent=best;
+const P={x:480,y:430,vx:0,vy:0,r:26},keys={},items=[];
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;if(e.key.toLowerCase()==='p')togglePause()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+let drag=null;cv.addEventListener('pointerdown',e=>drag=pos(e));cv.addEventListener('pointermove',e=>{if(drag){let p=pos(e);P.x=p.x;P.y=p.y}});addEventListener('pointerup',()=>drag=null);
+function pos(e){let r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*960/r.width,y:(e.clientY-r.top)*540/r.height}}
+function beep(f){try{let a=new(window.AudioContext||webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.18);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.2)}catch(e){}}
+function start(){run=true;paused=false;time=60;score=0;combo=1;streak=0;items.length=0;P.x=480;P.y=430;last=performance.now();requestAnimationFrame(loop)}
+function togglePause(){if(run)paused=!paused;if(!paused){last=performance.now();requestAnimationFrame(loop)}}
+document.getElementById('start').onclick=start;document.getElementById('pause').onclick=togglePause;
+function loop(now){if(!run||paused)return;let dt=Math.min(.033,(now-last)/1000);last=now;time-=dt;spawn-=dt;
+ if(spawn<=0){spawn=.55;items.push({x:40+Math.random()*880,y:-30,r:18+Math.random()*10,vy:150+Math.random()*170+ (60-time)*2,star:Math.random()<.72,spin:Math.random()*6})}
+ let ax=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0),ay=(keys.arrowdown||keys.s?1:0)-(keys.arrowup||keys.w?1:0);
+ P.vx+=ax*1800*dt;P.vy+=ay*1800*dt;P.vx*=.88;P.vy*=.88;P.x=Math.max(30,Math.min(930,P.x+P.vx*dt));P.y=Math.max(40,Math.min(505,P.y+P.vy*dt));
+ for(let i=items.length-1;i>=0;i--){let o=items[i];o.y+=o.vy*dt;o.spin+=dt*3;
+  if(Math.hypot(o.x-P.x,o.y-P.y)<o.r+P.r){if(o.star){streak++;combo=1+Math.floor(streak/5);score+=10*combo;beep(660+combo*60)}else{score=Math.max(0,score-25);streak=0;combo=1;beep(140)}items.splice(i,1)}
+  else if(o.y>570){if(o.star){streak=0;combo=1}items.splice(i,1)}}
+ draw();
+ document.getElementById('t').textContent=Math.max(0,Math.ceil(time));document.getElementById('s').textContent=score;document.getElementById('c').textContent=combo;
+ if(time<=0){run=false;best=Math.max(best,score);localStorage.setItem('skybound-best',best);document.getElementById('b').textContent=best;draw(true);beep(880);return}
+ requestAnimationFrame(loop)}
+function cloud(cx,cy,s,col){x.fillStyle=col;x.beginPath();x.ellipse(cx,cy,42*s,24*s,0,0,7);x.ellipse(cx-28*s,cy+6*s,28*s,18*s,0,0,7);x.ellipse(cx+30*s,cy+6*s,30*s,19*s,0,0,7);x.fill()}
+function draw(end){x.clearRect(0,0,960,540);
+ for(let i=0;i<7;i++)cloud((i*173+40)%980,60+(i%3)*55,.8,'#ffffffcc');
+ for(let o of items){if(o.star){x.save();x.translate(o.x,o.y);x.rotate(o.spin);x.fillStyle='#ffb703';x.beginPath();for(let i=0;i<10;i++){let r=i%2?o.r*.45:o.r,a=i*Math.PI/5-Math.PI/2;x[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r)}x.closePath();x.fill();x.restore()}
+ else{cloud(o.x,o.y,o.r/28,'#475569');x.fillStyle='#facc15';x.beginPath();x.moveTo(o.x,o.y+16);x.lineTo(o.x-8,o.y+38);x.lineTo(o.x+3,o.y+38);x.lineTo(o.x-4,o.y+58);x.lineTo(o.x+14,o.y+30);x.lineTo(o.x+4,o.y+30);x.closePath();x.fill()}}
+ // glider (original code-drawn)
+ x.save();x.translate(P.x,P.y);x.rotate(P.vx/900);x.fillStyle='#ef476f';x.beginPath();x.moveTo(34,0);x.lineTo(-24,-18);x.lineTo(-12,0);x.lineTo(-24,18);x.closePath();x.fill();
+ x.fillStyle='#118ab2';x.beginPath();x.moveTo(4,-6);x.lineTo(-16,-34);x.lineTo(-4,-2);x.closePath();x.fill();x.beginPath();x.moveTo(4,6);x.lineTo(-16,34);x.lineTo(-4,2);x.closePath();x.fill();
+ x.fillStyle='#fff';x.beginPath();x.arc(10,0,7,0,7);x.fill();x.restore();
+ if(end||!run){x.fillStyle='#07142ecc';x.fillRect(230,190,500,150);x.fillStyle='#fff';x.textAlign='center';x.font='bold 42px system-ui';x.fillText(end?'Time! Score '+score:'Ready to fly?',480,255);x.font='20px system-ui';x.fillText(end?'Press Start to play again':'Catch stars, dodge storms — 60 seconds',480,295)}}
+draw();
+</script></body></html>
